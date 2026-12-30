@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#221a10">
+<title>A little favour</title>
+<link rel="preload" href="fonts/playfair.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { --page: var(--ink); }
+  main { max-width: 460px; margin: 0 auto; padding: 20px 20px max(28px, env(safe-area-inset-bottom)); }
+  /* The popup fills the screen: first an envelope, then the card that comes out of it. */
+  dialog {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 20px; border: 0; overflow: hidden;
+    background: var(--ink); color: var(--ink);
+  }
+  dialog::backdrop { background: #221a10; }
+  dialog:focus { outline: 0; }
+  #lift { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; }
+  .card {
+    width: min(400px, calc(100vw - 40px)); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 36px 26px 26px;
+    border-radius: 2px; text-align: center; background: var(--paper); box-shadow: 0 24px 60px rgb(0 0 0 / .4);
+  }
+  .env { position: absolute; left: 50%; top: 50%; width: min(320px, calc(100vw - 56px)); aspect-ratio: 320/212; translate: -50% -50%; pointer-events: none; }
+  .env svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #envBack { z-index: 0; } #envFront { z-index: 3; } #envFlap { z-index: 4; }
+  #envFlap svg { transform-origin: 50% 0; }
+  #envFlap.open { z-index: 1; }
+  #envFlap.open .outside { display: none; }
+  #envFlap:not(.open) .inside { display: none; }
+  .playing .card { will-change: transform; }
+  dialog:not(.playing) .env { display: none; }
+  dialog h1 { font-size: 35px; margin-bottom: 18px; }
+  dialog .small { margin: 18px 0 24px; padding-top: 18px; border-top: 1px solid var(--stone); font-size: 15px; color: var(--grey); }
+
+  #introText { white-space: pre-line; }
+  dialog h1 { font-size: 35px; margin-bottom: 18px; }
+  dialog .small { margin: 18px 0 24px; padding-top: 18px; border-top: 1px solid var(--stone); font-size: 15px; color: var(--grey); }
+
+  .frame { position: relative; aspect-ratio: 3/4; overflow: hidden; border-radius: 2px; background: var(--ink); }
+  .frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .frame video.mirror { transform: scaleX(-1); }
+  .flip {
+    position: absolute; top: 12px; right: 12px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 2px;
+    background: rgb(34 26 16 / .72); color: var(--paper); font-size: 15px;
+  }
+  .hint { color: var(--paper); margin: 18px 0 16px; text-align: center; font-family: var(--serif); font-size: 22px; line-height: 1.25; }
+  .shutter {
+    display: block; width: 80px; height: 80px; margin: 0 auto; border-radius: 50%;
+    border: 1px solid var(--sand); background: var(--paper); box-shadow: inset 0 0 0 7px var(--ink), inset 0 0 0 8px var(--sand);
+  }
+  .shutter:active { background: var(--stone); }
+
+  /* Polaroid in the middle of the screen. The space above gives way first if there isn't room. */
+  #compose { min-height: calc(100dvh - 48px); display: flex; flex-direction: column; }
+  #compose::before { content: ""; flex: 1 1 0; }
+  #controls { flex: 1 0 0; }
+  .print { width: 100%; max-width: 300px; margin: 0 auto; }
+  .print:has(.pick) { max-width: none; }
+  .print { background: var(--paper); padding: 16px 16px 18px; border-radius: 2px; box-shadow: 0 16px 44px rgb(0 0 0 / .4); }
+  #photos { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  .print img { display: block; width: 100%; max-height: 58dvh; object-fit: cover; background: var(--stone); }
+  .pick { position: relative; display: block; cursor: pointer; }
+  .pick input { position: absolute; opacity: 0; }
+  .pick span { display: block; padding: 10px 0 2px; text-align: center; font-size: 15px; }
+  .pick span::before {
+    content: "✓"; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px;
+    border: 1px solid var(--ink); border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 13px; line-height: 1;
+  }
+  .pick input:not(:checked) ~ img { opacity: .3; }
+  .pick input:not(:checked) ~ span::before { content: ""; background: none; vertical-align: middle; }
+  .pick input:focus-visible ~ img { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #choose { padding: 4px 0 14px; border-bottom: 1px solid var(--stone); text-align: center; font-size: 14px; line-height: 1.4; color: var(--grey); }
+  #choose:not([hidden]) ~ textarea { margin-top: 18px; }
+  @media (max-height: 700px) {
+    .card { padding: 24px 22px 22px; }
+    dialog h1 { font-size: 30px; margin-bottom: 12px; }
+    #introText { font-size: 16px; line-height: 1.45; }
+    dialog .small { margin: 12px 0 16px; padding-top: 12px; font-size: 14px; line-height: 1.45; }
+  }
+  .print textarea {
+    display: block; width: 100%; min-height: 66px; margin-top: 12px; padding: 4px; border: 0; resize: none;
+    background: transparent; font-size: 19px; line-height: 1.5; text-align: center; field-sizing: content;
+  }
+  .print input#name {
+    display: block; width: 100%; min-height: 48px; margin-top: 8px; padding: 8px 4px 0; border: 0; border-top: 1px solid var(--stone);
+    border-radius: 0; background: transparent; text-align: center; font-size: 17px;
+  }
+  .print input#name:focus { outline: 0; }
+  .print input#name::placeholder, .print textarea::placeholder { color: var(--grey); opacity: 1; }
+  #camera :focus-visible, #more:focus-visible, #send:focus-visible { outline-color: var(--sand); }
+  .print:focus-within { outline: 1px solid var(--sand); outline-offset: 4px; }
+  .print textarea:focus { outline: 0; }
+  #send {
+    position: relative; max-width: 300px; min-height: 68px; margin: 20px auto 0; padding: 0 60px; border-radius: 34px;
+    background: var(--sand); color: var(--ink); font-size: 20px; letter-spacing: .2em; text-indent: .2em;
+    box-shadow: 0 8px 26px rgb(213 197 172 / .28);
+  }
+  #send svg { position: absolute; right: 20px; top: 50%; width: 32px; height: 32px; margin-top: -16px; fill: currentColor; }
+  #send:active { background: var(--paper); }
+  #sending { margin-top: 14px; text-align: center; color: var(--paper); font-family: var(--serif); font-size: 20px; }
+  #sendError { margin-top: 18px; padding: 12px 16px; border-radius: 2px; background: var(--paper); text-align: center; }
+
+  body:has(.center:not([hidden])) { --page: var(--sand); }
+  .center { min-height: calc(100dvh - 60px); display: grid; align-content: center; gap: 18px; text-align: center; }
+  .center h1 { font-size: 50px; }
+  .center h1:focus { outline: 0; }
+  #blocked h1 { font-size: 38px; }
+  .center p { font-size: 19px; }
+  #thanksText { white-space: pre-line; }
+  .center .btn { margin-top: 12px; }
+  .native { display: block; text-align: center; padding: 14px; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; cursor: pointer; }
+  .native:focus-within { outline: 1px solid var(--ink); }
+  .quiet {
+    display: block; width: 100%; min-height: 48px; margin-top: 14px; border: 0; background: none;
+    text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px;
+  }
+  #camera .quiet { color: var(--paper); }
+  #more { max-width: 300px; margin: 16px auto 0; min-height: 48px; border: 1px solid var(--sand); border-radius: 2px; color: var(--paper); text-decoration: none; }
+  .center p.note { font-size: 15px; color: var(--grey); margin-top: -18px; }
+  .native input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .print, .center { animation: appear .7s ease-out; }
+    /* Just captured: the polaroid grows and turns white, then settles as the picture develops. */
+    .print.develop { position: relative; animation: grow 2.2s both; }
+    .print.develop::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; background: #fff;
+      pointer-events: none; animation: whiten 2.2s both;
+    }
+    .print.develop .new { animation: undeveloped 2.2s step-end both; }
+    .print.develop ~ #controls { animation: appear .5s 1.9s ease-out both; }
+    @keyframes grow {
+      0% { transform: scale(1); animation-timing-function: ease-out; }
+      25%, 40% { transform: scale(1.06); animation-timing-function: ease-in-out; }
+      75%, 100% { transform: scale(1); }
+    }
+    @keyframes whiten {
+      0% { opacity: 0; animation-timing-function: ease-out; }
+      25%, 45% { opacity: 1; animation-timing-function: ease-in-out; }
+      100% { opacity: 0; }
+    }
+    @keyframes undeveloped { 0% { filter: brightness(0); } 30%, 100% { filter: none; } }
+    @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
+  }
+</style>
+</head>
+<body>
+<div class="demo" id="demoBar" hidden>Demo mode: nothing is sent. Photos stay in this browser.</div>
+
+<dialog id="intro" aria-labelledby="introTitle">
+  <div class="env" id="envBack" aria-hidden="true"><svg viewBox="0 0 320 212"><rect width="320" height="212" rx="3" fill="#9c9182"/></svg></div>
+  <div id="lift">
+    <div class="card" id="card">
+      <h1 id="introTitle"></h1>
+      <p id="introText"></p>
+      <p class="small" id="privacy"></p>
+      <button class="btn" id="start"></button>
+    </div>
+  </div>
+  <div class="env" id="envFront" aria-hidden="true"><svg viewBox="0 0 320 212">
+    <path d="M3 0L164 113L3 212Q0 212 0 209V3Q0 0 3 0Z" fill="#cbbb9f"/>
+    <path d="M317 0L156 113L317 212Q320 212 320 209V3Q320 0 317 0Z" fill="#cbbb9f"/>
+    <path d="M2 211L147 105Q160 96 173 105L318 211Q317 212 316 212H4Q3 212 2 211Z" fill="#d5c5ac" stroke="#b7a582" stroke-width=".8"/>
+  </svg></div>
+  <div class="env" id="envFlap" aria-hidden="true"><svg viewBox="0 0 320 212">
+    <g class="outside">
+      <path d="M3 2H317L173 126Q160 136 147 126Z" fill="#221a10" opacity=".16"/>
+      <path d="M3 0H317Q320 1 317 3.500L173 122Q160 132 147 122L3 3.500Q0 1 3 0Z" fill="#dccdb6" stroke="#b7a582" stroke-width=".8"/>
+      <g transform="translate(160 122)">
+        <path d="M0 -29C8 -31 15 -26 21 -21C28 -15 30 -7 28 1C30 9 25 17 19 22C13 28 5 29 -2 28C-10 30 -18 26 -23 19C-29 13 -30 4 -28 -3C-29 -12 -24 -19 -17 -23C-12 -28 -6 -28 0 -29Z" fill="#221a10"/>
+        <circle r="21" fill="none" stroke="#a8946f"/>
+        <text id="sealLetter" y="9.500" text-anchor="middle" font-size="27" fill="#d5c5ac" style="font-family: var(--serif)"></text>
+      </g>
+    </g>
+    <path class="inside" d="M3 0H317Q320 1 317 3.500L173 122Q160 132 147 122L3 3.500Q0 1 3 0Z" fill="#b9b1a6"/>
+  </svg></div>
+</dialog>
+
+<main>
+  <section id="camera" hidden>
+    <div class="frame">
+      <video id="video" playsinline muted autoplay></video>
+      <button class="flip" id="flip">Switch camera</button>
+    </div>
+    <p class="hint" id="left"></p>
+    <button class="shutter" id="shutter" aria-label="Take the picture" disabled></button>
+    <button class="quiet keep" hidden>Keep just the first picture</button>
+  </section>
+
+  <section id="blocked" class="center" hidden>
+    <h1>We can't open your camera</h1>
+    <p id="blockedText"></p>
+    <button class="btn" id="retry">Try again</button>
+    <label class="native">Use my phone's camera app instead
+      <input type="file" id="native" accept="image/*" capture="environment"></label>
+    <p class="note">Your camera app may keep a copy on your phone.</p>
+    <button class="quiet keep" hidden>Keep just the first picture</button>
+    <p class="error" id="nativeError" role="alert" hidden></p>
+  </section>
+
+  <form id="compose" hidden>
+    <div class="print">
+      <div id="photos"></div>
+      <p id="choose" role="status" hidden></p>
+      <textarea id="message" maxlength="500" aria-label="Your message"></textarea>
+      <input id="name" type="text" maxlength="60" autocomplete="nickname" enterkeyhint="done">
+    </div>
+    <div id="controls">
+    <button type="button" class="quiet" id="more" hidden>Take one more picture</button>
+    <p id="sendError" class="error" role="alert" hidden></p>
+    <button class="btn" id="send" hidden>
+      <span id="sendWord"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3.5 23 12 2 20.5 6 13.2 13 12 6 10.8z"/></svg>
+    </button>
+    <p id="sending" role="status" hidden>Sending…</p>
+    </div>
+  </form>
+
+  <section id="thanks" class="center" hidden>
+    <h1 id="thanksTitle" tabindex="-1"></h1>
+    <p id="thanksText"></p>
+    <button class="btn" id="again" hidden>Start again (demo only)</button>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const C = window.CONFIG;
+const SHOTS = C.shots === 1 ? 1 : 2;
+if (C.tabTitle) document.title = C.tabTitle;
+const text = { introTitle: C.popupTitle, introText: C.popupText, privacy: C.privacyText, start: C.startButton,
+  sendWord: C.sendButton, thanksTitle: C.thanksTitle, thanksText: C.thanksText };
+// Keep the last three words of each paragraph together, so no line ends up with one stray word.
+for (const id in text) $(id).textContent = text[id].replace(/ (\S+) (\S+)$/gm, "\u00a0$1\u00a0$2");
+$("message").placeholder = C.messagePlaceholder;
+$("name").placeholder = $("name").ariaLabel = C.namePlaceholder || "Your name or nickname (optional)";
+$("demoBar").hidden = $("again").hidden = !api.demo;
+
+// The guest's pictures are remembered in their browser until sent, so a
+// refresh brings them back instead of giving extra goes.
+const KEY = "onephoto.guest2";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+function save(changes) {
+  Object.assign(state, changes);
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+}
+
+const shots = () => state.photos || [];
+function show(id) {
+  for (const b of document.querySelectorAll(".keep")) b.hidden = !shots().length;
+  for (const s of ["camera", "blocked", "compose", "thanks"]) $(s).hidden = s !== id;
+  window.scrollTo(0, 0);
+}
+
+// ── Camera ───────────────────────────────────────────────
+let stream = null, facing = C.camera === "user" ? "user" : "environment";
+function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
+
+// Between the two pictures the camera is only paused, so the phone doesn't ask for permission again.
+function pauseCamera() {
+  if (shots().length >= SHOTS || state.unsure) stopCamera();
+  else stream?.getTracks().forEach((t) => { t.enabled = false; });
+}
+
+async function openCamera(fresh) {
+  $("shutter").disabled = true;
+  const track = stream?.getVideoTracks()[0];
+  const resume = !fresh && track?.readyState === "live";
+  if (!resume) stopCamera();
+  try {
+    if (resume) track.enabled = true;
+    else {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
+      });
+      $("video").srcObject = stream;
+      $("video").classList.toggle("mirror", facing === "user");
+    }
+    const left = SHOTS - shots().length;
+    $("left").textContent = left > 1 ? `You have ${left} chances` : SHOTS > 1 ? "Last chance" : "You have one chance";
+    show("camera");
+    await $("video").play();
+    if (resume) await new Promise((ok) => setTimeout(ok, 350)); // let real frames replace the paused black one
+    $("shutter").disabled = false;
+  } catch (e) {
+    stopCamera();
+    $("blockedText").textContent = e.name === "NotAllowedError"
+      ? "Camera access is off for this page. Allow it in your browser's settings, then try again."
+      : "Close other apps using the camera, or open this page in Safari or Chrome, then try again.";
+    show("blocked");
+  }
+}
+
+// Crop to the 3:4 frame the guest saw, then shrink to fit in the database.
+function toJpeg(source, w, h, crop) {
+  let sw = w, sh = h;
+  if (crop) { if (w / h > 3 / 4) sw = h * 3 / 4; else sh = w * 4 / 3; }
+  let scale = Math.min(1, 1600 / Math.max(sw, sh)), quality = 0.85;
+  const canvas = document.createElement("canvas");
+  for (;;) {
+    canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+    canvas.getContext("2d").drawImage(source, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+    const b64 = canvas.toDataURL("image/jpeg", quality).split(",")[1];
+    if (b64.length * 0.75 <= 480000) return b64;
+    if (quality > 0.6) quality -= 0.1; else scale *= 0.8;
+  }
+}
+
+function taken(photo) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  save({ id: state.id || id, photos: [...shots(), photo].slice(0, SHOTS) });
+  pauseCamera();
+  compose(true);
+}
+
+$("shutter").onclick = () => {
+  const v = $("video");
+  if (!v.videoWidth) return;
+  $("shutter").disabled = true;
+  taken(toJpeg(v, v.videoWidth, v.videoHeight, true));
+};
+$("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; openCamera(true); };
+$("retry").onclick = () => openCamera(true);
+$("native").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  $("nativeError").hidden = true;
+  try {
+    img.src = url;
+    await img.decode();
+    taken(toJpeg(img, img.naturalWidth, img.naturalHeight, false));
+  } catch {
+    $("nativeError").textContent = "That picture couldn't be opened. Please try again.";
+    $("nativeError").hidden = false;
+  } finally { URL.revokeObjectURL(url); e.target.value = ""; }
+};
+
+for (const b of document.querySelectorAll(".keep")) b.onclick = () => { pauseCamera(); compose(); };
+$("more").onclick = () => openCamera();
+// No more pictures once a send may have gone through, or the new one would be lost.
+function offerMore() { $("more").hidden = shots().length >= SHOTS || !!state.unsure; }
+
+const boxes = () => [...document.querySelectorAll("#photos input")];
+const chosen = () => shots().filter((_, i) => !(state.out || []).includes(i));
+// Send shows once there is a message and at least one chosen picture.
+function ready() {
+  $("choose").hidden = shots().length < 2;
+  $("choose").textContent = chosen().length ? "Tap to choose one or both" : "Choose at least one";
+  $("send").hidden = !$("message").value.trim() || !chosen().length;
+}
+
+// ── Message and send ─────────────────────────────────────
+function compose(captured) {
+  const two = shots().length > 1;
+  document.querySelector(".print").classList.toggle("develop", !!captured);
+  $("photos").replaceChildren(...shots().map((p, i) => {
+    const img = Object.assign(new Image(), { src: "data:image/jpeg;base64," + p, alt: `Picture ${i + 1} that you took` });
+    if (captured && i === shots().length - 1) img.className = "new";
+    if (!two) return img;
+    // Two pictures: tap one to leave it out or put it back.
+    const pick = document.createElement("label"), box = document.createElement("input"), word = document.createElement("span");
+    pick.className = "pick";
+    Object.assign(box, { type: "checkbox", checked: !(state.out || []).includes(i), disabled: !!state.unsure });
+    box.onchange = () => { save({ out: boxes().flatMap((b, n) => (b.checked ? [] : [n])) }); ready(); };
+    word.textContent = `Picture ${i + 1}`;
+    pick.append(box, img, word);
+    return pick;
+  }));
+  offerMore();
+  $("message").value = state.message || "";
+  $("name").value = state.name || "";
+  ready();
+  show("compose");
+}
+$("message").oninput = () => {
+  save({ message: $("message").value });
+  ready();
+};
+$("name").oninput = () => save({ name: $("name").value });
+// Enter closes the keyboard here, so nobody sends by accident.
+$("name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("name").blur(); } };
+$("compose").onsubmit = async (e) => {
+  e.preventDefault();
+  const message = $("message").value.trim();
+  if (!message || !chosen().length || $("send").disabled) return;
+  $("send").disabled = $("message").disabled = $("name").disabled = $("more").disabled = true;
+  for (const b of boxes()) b.disabled = true;
+  $("sending").hidden = false;
+  $("sendError").hidden = true;
+  try {
+    try { await api.send({ id: state.id, photos: chosen(), name: $("name").value.trim(), message }); }
+    catch (err) {
+      // An earlier try may have arrived although the reply got lost. The
+      // database then refuses the repeat, which means it is already saved.
+      if (!(state.unsure && (err.status === 409 || err.status === 403))) throw err;
+    }
+    stopCamera();
+    save({ sent: true, photos: [], name: "", message: "" });
+    show("thanks");
+    $("thanksTitle").focus();
+  } catch (err) {
+    if (err.status === 0 || err.status >= 500) save({ unsure: true });
+    console.error("Send failed:", err.status, err.message);
+    $("sendError").textContent = err.status === 0
+      ? "No connection. Your pictures are safe. Check your signal and tap Send again."
+      : "That didn't send. Your pictures are safe. Please tap Send again in a moment.";
+    $("sendError").hidden = false;
+  } finally {
+    $("send").disabled = $("message").disabled = $("name").disabled = $("more").disabled = false;
+    for (const b of boxes()) b.disabled = !!state.unsure;
+    offerMore();
+    $("sending").hidden = true;
+  }
+};
+
+$("again").onclick = () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); };
+
+// ── The envelope ─────────────────────────────────────────
+// Tap anywhere to skip. Phones set to reduce motion go straight to the card.
+async function openLetter() {
+  const box = $("intro"), card = $("card"), lift = $("lift"), front = $("envFront"), flap = $("envFlap"), back = $("envBack");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !card.animate;
+  $("sealLetter").textContent = C.sealLetter || "J";
+  const running = [];
+  let skip = false;
+  const play = (el, frames, ms, easing = "ease-in-out", delay = 0) => {
+    const a = el.animate(frames, { duration: ms, easing, delay, fill: "both" });
+    running.push(a);
+    if (skip) a.finish();
+    return a.finished;
+  };
+  if (!calm) { box.classList.add("playing"); card.inert = true; lift.style.visibility = "hidden"; }
+  box.showModal();
+  if (calm) return;
+  const hurry = () => { skip = true; running.forEach((a) => a.finish()); };
+  box.addEventListener("pointerdown", hurry);
+  try {
+    // Give the fonts a moment, so the card is measured at its real size.
+    await Promise.race([document.fonts.ready, new Promise((ok) => setTimeout(ok, 1200))]);
+    const e = front.getBoundingClientRect(), c = card.getBoundingClientRect();
+    const size = (e.width - 28) / c.width, tall = c.height * size;
+    const start = e.top + 8 + tall / 2 - (c.top + c.height / 2);    // tucked inside
+    const rise = Math.max(0, tall + 8 - e.height) + 16;             // just clear of the bottom
+    const at = (y, k) => ({ transform: `translateY(${y}px) scale(${k})` });
+    const envs = [back, front, flap];
+    await Promise.all(envs.map((el) => play(el, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], 700, "ease-out")));
+    const paper = flap.firstElementChild, turn = (d) => ({ transform: `perspective(900px) rotateX(${d}deg)` });
+    await play(paper, [turn(0), turn(90)], 380, "ease-in", 700);
+    flap.classList.add("open");
+    lift.style.clipPath = `inset(-100vh 0 ${innerHeight - e.bottom + 1}px 0)`;
+    card.style.transform = at(start, size).transform;
+    lift.style.visibility = "";
+    await play(paper, [turn(90), turn(180)], 420, "ease-out");
+    await play(card, [at(start, size), at(start - rise, size)], 1100, "cubic-bezier(.45,.05,.3,1)", 80);
+    lift.style.clipPath = "";
+    // The envelope drops away from under the card while the card settles in the middle.
+    const drop = `translateY(${innerHeight - e.top}px)`;
+    await Promise.all([
+      ...envs.map((el) => play(el, [{ opacity: 1, transform: "none" }, { opacity: 1, offset: 0.75 }, { opacity: 0, transform: drop }], 800, "cubic-bezier(.5,0,.75,.6)")),
+      play(card, [at(start - rise, size), at(0, 1)], 800, "cubic-bezier(.4,0,.2,1)", 300),
+    ]);
+  } catch (err) { console.error(err); }
+  finally {
+    box.removeEventListener("pointerdown", hurry);
+    running.forEach((a) => a.cancel());
+    lift.removeAttribute("style"); card.removeAttribute("style");
+    box.classList.remove("playing");
+    card.inert = false;
+    if (box.open) $("start").focus({ preventScroll: true });
+  }
+}
+
+// ── Start ────────────────────────────────────────────────
+// The Android back button can close a popup; bring it back unless they pressed start.
+let started = false;
+$("intro").onclose = () => { if (!started) $("intro").showModal(); };
+$("start").onclick = () => { started = true; $("intro").close(); openCamera(); };
+if (state.sent) show("thanks");
+else if (shots().length) compose();
+else openLetter();
+</script>
+</body>
+</html>

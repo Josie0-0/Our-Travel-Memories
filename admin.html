@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin: photos and messages</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  #login { max-width: 400px; margin: 0 auto; padding: 14vh 20px 40px; display: grid; gap: 20px; }
+  #login h1 { font-size: 42px; margin-bottom: 12px; text-align: center; }
+  #login .btn { margin-top: 8px; }
+  input { display: block; width: 100%; min-height: 52px; margin-top: 6px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 2px; background: var(--paper); }
+  #app { max-width: 1240px; margin: 0 auto; padding: 36px 24px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; padding-bottom: 24px; border-bottom: 1px solid var(--ink); }
+  header h1 { font-size: 38px; margin-right: auto; }
+  .tool { min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 2px; background: transparent; }
+  .tool.dark { background: var(--black); color: var(--paper); }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 28px; align-items: start; }
+  .card { margin: 0; background: var(--paper); padding: 14px; border-radius: 2px; box-shadow: 0 10px 30px rgb(34 26 16 / .12); }
+  .card img { display: block; width: 100%; }
+  .card img + img { margin-top: 10px; }
+  .card p { margin: 18px 6px 16px; font-size: 18px; line-height: 1.5; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .who { margin-top: 0; padding-top: 14px; border-top: 1px solid rgb(185 177 166 / .55); font-family: var(--serif); font-size: 18px; }
+  .card footer { display: flex; align-items: center; gap: 2px; font-size: 14px; color: var(--grey); }
+  .card time { margin-right: auto; white-space: nowrap; }
+  .card a, .card button { min-height: 44px; display: grid; place-items: center; padding: 0 7px; border: 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  .card button { color: var(--red); }
+  #status { margin: 0 0 24px; }
+  #more { max-width: 280px; margin: 36px auto 0; }
+  dialog { width: min(380px, calc(100vw - 40px)); border: 0; border-radius: 2px; padding: 24px; background: #fff; color: var(--ink); text-align: center; }
+  dialog::backdrop { background: rgb(34 26 16 / .5); }
+  #qr img { width: 100%; image-rendering: pixelated; }
+  #qrLink { font-size: 14px; overflow-wrap: anywhere; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .row a { display: grid; place-items: center; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="demo" id="demoBar" hidden>Demo mode: any email and password will work. Only photos taken in this browser show here.</div>
+
+<form id="login" hidden>
+  <h1>Admin login</h1>
+  <label>Email<input type="email" id="email" autocomplete="username" required></label>
+  <label>Password<input type="password" id="password" autocomplete="current-password" required></label>
+  <p class="error" id="loginError" role="alert" hidden></p>
+  <button class="btn" id="loginBtn">Log in</button>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <h1>Photos and messages</h1>
+    <button class="tool dark" id="showQr">QR code</button>
+    <button class="tool" id="refresh">Refresh</button>
+    <button class="tool" id="logout">Log out</button>
+  </header>
+  <p id="status" role="status"></p>
+  <div id="grid"></div>
+  <button class="btn" id="more" hidden>Load more</button>
+</div>
+
+<dialog id="qr" aria-label="QR code for guests">
+  <img id="qrImg" alt="QR code that opens the guest page">
+  <p id="qrLink"></p>
+  <div class="row">
+    <a class="tool dark" id="qrSave" download="guest-qr-code.png">Download</a>
+    <button class="tool" id="qrClose">Close</button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="qrcode.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const PAGE = 12;
+let last = null, count = 0, busy = false;
+$("demoBar").hidden = !api.demo;
+
+function view() { $("login").hidden = api.signedIn(); $("app").hidden = !api.signedIn(); }
+
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  $("loginBtn").disabled = true;
+  $("loginError").hidden = true;
+  try {
+    await api.login($("email").value.trim(), $("password").value);
+    $("password").value = "";
+    view(); load(true);
+  } catch (err) {
+    $("loginError").textContent =
+      /INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(err.message) ? "Wrong email or password." :
+      /TOO_MANY/.test(err.message) ? "Too many tries. Wait a few minutes and try again." :
+      err.status === 0 ? "No connection. Check your internet and try again." : "Login failed: " + err.message;
+    $("loginError").hidden = false;
+  } finally { $("loginBtn").disabled = false; }
+};
+
+function card(entry) {
+  const el = document.createElement("article");
+  el.className = "card";
+  const stamp = entry.at.slice(0, 19).replace(/[T:]/g, "-"), many = entry.photos.length > 1;
+  const imgs = [], saves = [];
+  entry.photos.forEach((photo, i) => {
+    const src = "data:image/jpeg;base64," + photo;
+    imgs.push(Object.assign(document.createElement("img"), { src, alt: many ? `Picture ${i + 1} from a guest` : "Picture from a guest" }));
+    saves.push(Object.assign(document.createElement("a"), {
+      href: src, download: `photo-${stamp}${many ? "-" + (i + 1) : ""}.jpg`, textContent: many ? `Save ${i + 1}` : "Save" }));
+  });
+  const p = Object.assign(document.createElement("p"), { textContent: entry.message });
+  const who = Object.assign(document.createElement("p"), { className: "who", textContent: entry.name ? "— " + entry.name : "" });
+  const foot = document.createElement("footer");
+  const date = new Date(entry.at);
+  const time = Object.assign(document.createElement("time"), {
+    dateTime: entry.at, textContent: date.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) });
+  const del = Object.assign(document.createElement("button"), { textContent: "Delete" });
+  // Two presses to delete: the first one asks.
+  del.onclick = async () => {
+    if (!del.dataset.sure) {
+      del.dataset.sure = "1"; del.textContent = "Sure?";
+      setTimeout(() => { delete del.dataset.sure; if (!del.disabled) del.textContent = "Delete"; }, 4000);
+      return;
+    }
+    del.disabled = true; del.textContent = "Deleting";
+    try { await api.remove(entry.id); el.remove(); count--; summary(); }
+    catch (err) { del.disabled = false; del.textContent = "Delete"; fail(err); }
+  };
+  foot.append(time, ...saves, del);
+  el.append(...imgs, p, ...(entry.name ? [who] : []), foot);
+  return el;
+}
+
+function summary() {
+  $("status").textContent = count ? `Showing ${count}, newest first` : "Nothing yet. Photos appear here once guests send them.";
+}
+function fail(err) {
+  if (err.status === 401 || /TOKEN|USER_/.test(err.message)) { api.logout(); view(); return; }
+  $("status").textContent = err.status === 403
+    ? "This login isn't the admin. Check that the User UID in your Firestore rules matches this account."
+    : err.status === 429 ? "Today's free Firebase limit has been reached. It resets daily."
+    : "Couldn't load. Check your connection and press Refresh.";
+}
+async function load(fresh) {
+  if (busy) return;
+  busy = true; $("refresh").disabled = $("more").disabled = true;
+  if (fresh) $("status").textContent = "Loading…";
+  try {
+    const rows = await api.list(fresh ? null : last, PAGE);
+    if (fresh) { $("grid").replaceChildren(); count = 0; last = null; }
+    $("grid").append(...rows.map(card));
+    count += rows.length;
+    if (rows.length) last = { id: rows.at(-1).id, at: rows.at(-1).at };
+    $("more").hidden = rows.length < PAGE;
+    summary();
+  } catch (err) { fail(err); }
+  finally { busy = false; $("refresh").disabled = $("more").disabled = false; }
+}
+$("refresh").onclick = () => load(true);
+$("more").onclick = () => load(false);
+$("logout").onclick = () => { api.logout(); $("grid").replaceChildren(); view(); };
+
+$("showQr").onclick = () => {
+  const link = new URL(location.protocol === "file:" ? "index.html" : "./", location.href).href;
+  const q = qrcode(0, "M"); q.addData(link); q.make();
+  const n = q.getModuleCount(), s = 20, pad = 4, c = document.createElement("canvas");
+  c.width = c.height = (n + pad * 2) * s;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + pad) * s, (y + pad) * s, s, s);
+  $("qrImg").src = $("qrSave").href = c.toDataURL("image/png");
+  $("qrLink").textContent = location.protocol === "file:" ? "Put the site online first. This code only points to your own computer." : link;
+  $("qr").showModal();
+};
+$("qrClose").onclick = () => $("qr").close();
+
+view();
+if (api.signedIn()) load(true);
+</script>
+</body>
+</html>

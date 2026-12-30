@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Put your own admin User UID between the quotes.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == "R6n5KHJkdYWfqPYKalH57rQBIVf2";
+    }
+
+    function isPhoto(p) {
+      return p is bytes && p.size() > 0 && p.size() <= 500000;
+    }
+
+    match /entries/{id} {
+      // Guests may add one new entry with one or two photos. They can never read, change or delete.
+      allow create: if id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['photo', 'photo2', 'name', 'message', 'createdAt'])
+        && request.resource.data.keys().hasAll(['photo', 'message', 'createdAt'])
+        && isPhoto(request.resource.data.photo)
+        && (!('photo2' in request.resource.data) || isPhoto(request.resource.data.photo2))
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 60))
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 500
+        && request.resource.data.createdAt == request.time;
+
+      allow read, delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,26 @@
+@font-face { font-family: "Playfair Display"; src: url(fonts/playfair.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Jost; src: url(fonts/jost.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --paper:#f0efed; --stone:#b9b1a6; --sand:#d5c5ac; --ink:#221a10; --grey:#424242; --black:#000000;
+  --red:#8a2020; /* errors and delete */
+  --page:var(--sand);
+  --serif: "Playfair Display", Didot, Georgia, serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100dvh; background: var(--page); color: var(--ink);
+  font: 400 17px/1.6 Jost, "Century Gothic", system-ui, sans-serif;
+}
+h1, h2 { margin: 0; font-family: var(--serif); font-weight: 400; line-height: 1.12; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
+.btn {
+  display: block; width: 100%; min-height: 60px; padding: 14px 24px; border: 0; border-radius: 2px;
+  background: var(--black); color: var(--paper); font-size: 16px; font-weight: 400; letter-spacing: .16em; text-transform: uppercase;
+}
+.btn:disabled { opacity: .6; cursor: default; }
+.error { color: var(--red); font-weight: 500; }
+.demo { background: var(--black); color: var(--paper); padding: 8px 16px; font-size: 14px; text-align: center; }
