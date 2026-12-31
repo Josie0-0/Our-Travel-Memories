@@ -13,10 +13,10 @@ window.CONFIG = {
   sealLetter: "J", // the letter on the envelope's wax seal
   popupTitle: "Hi stranger, this is Josie",
   popupText:
-    "We recently got engaged and are heading back to Taiwan to get married. " +
+    "We recently got engaged and are heading back to Taiwan to get married.\n" +
     "If you have a moment, can you please help me capture our trip?\n\n" +
-    "P.S. My fiancé doesn't know about this, so please capture us secretly. " +
-    "You have 2 chances, and you can send me one or both.\nThank you so much!",
+    "This is a surprise for my fiancé, so please take the photos secretly.\n" +
+    "You can take 1 or 2 photos of us.\nThank you so much!",
   privacyText: "The pictures you take won't be saved to your camera roll and will only be sent to us. Thank you!!",
   startButton: "Open camera",
   messagePlaceholder: "Write your message here",
